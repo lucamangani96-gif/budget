@@ -1,6 +1,6 @@
 // Service worker: rende l'app disponibile offline.
 // IMPORTANTE: a ogni aggiornamento dell'app incrementa VERSION.
-const VERSION = 'v1.1.0';
+const VERSION = 'v1.1.1';
 const CACHE = `budget-${VERSION}`;
 
 const ASSETS = [
