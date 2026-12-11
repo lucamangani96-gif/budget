@@ -110,6 +110,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   font-size: 18px; line-height: 1;
+  overflow: hidden; white-space: nowrap;
 }
 .icon.round { border-radius: 50%; width: 36px; height: 36px; font-size: 19px; }
 
@@ -304,11 +305,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 
 .grid {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 6px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 10px 6px;
   background: var(--card); border-radius: var(--radius); padding: 14px 8px;
+  overflow: hidden;
 }
-.grid button { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11px; color: var(--text2); border-radius: 10px; padding: 4px 2px; }
+.grid button { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11px; color: var(--text2); border-radius: 10px; padding: 4px 2px; min-width: 0; width: 100%; }
 .grid button .icon { width: 44px; height: 44px; border-radius: 50%; font-size: 22px; border: 2.5px solid transparent; }
+.grid button span:last-child { display: block; width: 100%; text-align: center; }
 .grid button.active .icon { border-color: var(--text); }
 .grid button.active { color: var(--text); font-weight: 600; }
 .grid button span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
