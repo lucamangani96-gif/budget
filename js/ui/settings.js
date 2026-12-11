@@ -1,5 +1,5 @@
 // Schermata "Altro": conti, categorie, ricorrenti, backup e info.
-import { state, save, remove, setSetting, importData, wipeAll, getCategory, getAccount } from '../store.js';
+import { state, save, remove, deleteCategory, setSetting, importData, wipeAll, getCategory, getAccount } from '../store.js';
 import { money, parseAmount, centsToInput, accountBalance, shortDate, today } from '../models.js';
 import { FREQUENCIES, runRecurring } from '../recurring.js';
 import { backupBlob, csvBlob, shareOrDownload, readBackupFile } from '../backup.js';
@@ -8,7 +8,7 @@ import { esc, iconHtml, openSheet, actionSheet, confirmAction, toast, CHEVRON, B
 import { refresh } from './nav.js';
 import { openBalancesSheet } from './balances.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.1.1';
 let page = 'root';
 
 export function reset() { page = 'root'; }
@@ -90,7 +90,7 @@ function pickerHtml(item) {
     <div class="list"><div class="emoji-row" id="emojis">
       ${EMOJIS.map((e) => `<button data-e="${e}" class="${e === item.icon ? 'active' : ''}">${e}</button>`).join('')}
     </div>
-    <div class="field-row"><label>Altra emoji</label><input id="customEmoji" maxlength="4" placeholder="Tocca e scegli 😀"></div></div>
+    <div class="field-row"><label>Altra emoji</label><input id="customEmoji" maxlength="16" placeholder="Tocca e scegli 😀"></div></div>
     <div class="section-title">Colore</div>
     <div class="list"><div class="color-row" id="colors">
       ${COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${c === item.color ? 'active' : ''}" aria-label="Colore"></button>`).join('')}
@@ -108,7 +108,11 @@ function bindPicker(el, item) {
     upd();
   });
   el.querySelector('#customEmoji').addEventListener('input', (e) => {
-    const v = [...e.target.value.trim()].slice(0, 2).join('');
+    // Solo il primo carattere/emoji (anche composte, es. 👨‍👩‍👧), così l'icona resta nel suo spazio.
+    const raw = e.target.value.trim();
+    const v = typeof Intl !== 'undefined' && Intl.Segmenter
+      ? ([...new Intl.Segmenter('it', { granularity: 'grapheme' }).segment(raw)][0]?.segment || '')
+      : [...raw].slice(0, 2).join('');
     if (v) { item.icon = v; el.querySelectorAll('#emojis button').forEach((x) => x.classList.remove('active')); upd(); }
   });
   el.querySelector('#colors').addEventListener('click', (e) => {
@@ -199,7 +203,8 @@ function renderAccounts(view) {
 export function openCategoryEditor(cat, type = 'expense', onSaved) {
   const isNew = !cat;
   const item = cat ? { ...cat } : { name: '', icon: '📦', color: '#8E8E93', type, archived: false, order: state.categories.length };
-  const used = !isNew && (state.transactions.some((t) => t.categoryId === item.id) || state.recurring.some((r) => r.template?.categoryId === item.id));
+  const usedTx = isNew ? 0 : state.transactions.filter((t) => t.categoryId === item.id).length;
+  const usedRec = isNew ? 0 : state.recurring.filter((r) => r.template?.categoryId === item.id).length;
   openSheet({
     title: isNew ? 'Nuova categoria' : 'Modifica categoria',
     saveLabel: 'Salva',
@@ -217,7 +222,8 @@ export function openCategoryEditor(cat, type = 'expense', onSaved) {
             <label class="switch"><input type="checkbox" id="arch" ${item.archived ? 'checked' : ''}><span></span></label></div>
         </div>
         <div class="section-footer">Una categoria archiviata non compare più nelle scelte, ma resta nei movimenti passati e nei report.</div>
-        ${used ? '' : '<button class="btn danger mt2" id="del">Elimina categoria</button>'}`}`,
+        <button class="btn danger mt2" id="del">Elimina categoria</button>
+        ${usedTx || usedRec ? `<div class="section-footer">Usata in ${usedTx} moviment${usedTx === 1 ? 'o' : 'i'}${usedRec ? ` e ${usedRec} ricorrenz${usedRec === 1 ? 'a' : 'e'}` : ''}: eliminandola potrai spostarli in un'altra categoria.</div>` : ''}`}`,
     onMount: (el, close) => {
       bindPicker(el, item);
       el.querySelectorAll('#typeSeg button').forEach((b) => b.addEventListener('click', () => {
@@ -225,11 +231,23 @@ export function openCategoryEditor(cat, type = 'expense', onSaved) {
         el.querySelectorAll('#typeSeg button').forEach((x) => x.classList.toggle('active', x === b));
       }));
       el.querySelector('#del')?.addEventListener('click', async () => {
-        if (!(await confirmAction(`Eliminare "${item.name}"?`, ''))) return;
-        await remove('categories', item.id);
-        const b = state.budgets.find((x) => x.categoryId === item.id);
-        if (b) await remove('budgets', b.id);
-        close(); toast('Categoria eliminata'); refresh();
+        if (!usedTx && !usedRec) {
+          if (!(await confirmAction(`Eliminare "${item.name}"?`, ''))) return;
+          await deleteCategory(item.id);
+          close(); toast('Categoria eliminata'); refresh();
+          return;
+        }
+        const others = state.categories.filter((c) => c.type === item.type && c.id !== item.id && !c.archived);
+        if (!others.length) {
+          toast('Crea prima un\'altra categoria dove spostare i movimenti', 3500);
+          return;
+        }
+        pickTargetCategory(item, others, usedTx, usedRec, async (target) => {
+          await deleteCategory(item.id, target.id);
+          close();
+          toast(`Categoria eliminata · spostato tutto in "${target.name}"`, 3000);
+          refresh();
+        });
       });
     },
     onSave: async (el) => {
@@ -239,6 +257,30 @@ export function openCategoryEditor(cat, type = 'expense', onSaved) {
       const saved = await save('categories', { ...item, name, archived: arch ? arch.checked : false });
       toast('Categoria salvata');
       if (onSaved) onSaved(saved); else refresh();
+    },
+  });
+}
+
+/** Chiede in quale categoria spostare i movimenti prima di eliminarne una. */
+function pickTargetCategory(item, others, usedTx, usedRec, onPick) {
+  const what = [usedTx ? `${usedTx} moviment${usedTx === 1 ? 'o' : 'i'}` : '', usedRec ? `${usedRec} ricorrenz${usedRec === 1 ? 'a' : 'e'}` : '']
+    .filter(Boolean).join(' e ');
+  const one = usedTx + usedRec === 1;
+  const fem = !usedTx; // solo ricorrenze → femminile
+  const moved = one ? (fem ? 'spostata' : 'spostato') : (fem ? 'spostate' : 'spostati');
+  openSheet({
+    title: 'Sposta in…',
+    html: `
+      <div class="section-footer" style="margin-top:8px">"${esc(item.name)}" è usata in ${what}. Scegli la categoria in cui spostar${one ? (fem ? 'la' : 'lo') : (fem ? 'le' : 'li')}: poi "${esc(item.name)}" verrà eliminata.</div>
+      <div class="list mt">${others.map((c) => `<button class="row" data-id="${c.id}">${iconHtml(c)}
+        <div class="grow"><div class="title">${esc(c.name)}</div></div>${CHEVRON}</button>`).join('')}</div>`,
+    onMount: (el, close) => {
+      el.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', async () => {
+        const target = others.find((c) => c.id === b.dataset.id);
+        if (!(await confirmAction(`Eliminare "${item.name}"?`, `${what[0].toUpperCase() + what.slice(1)} ${one ? 'verrà' : 'verranno'} ${moved} in "${target.name}".`, 'Elimina e sposta'))) return;
+        close();
+        try { await onPick(target); } catch (e) { console.error(e); toast('Errore: ' + (e.message || e)); }
+      }));
     },
   });
 }
