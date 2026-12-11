@@ -69,6 +69,32 @@ export async function remove(store, id) {
   state[store] = state[store].filter((x) => x.id !== id);
 }
 
+/**
+ * Elimina una categoria. Se targetId è indicato, movimenti, ricorrenze e budget
+ * vengono spostati su quella categoria; altrimenti il budget viene eliminato.
+ * Tutto in un'unica transazione.
+ */
+export async function deleteCategory(id, targetId = null) {
+  const txs = state.transactions.filter((t) => t.categoryId === id).map((t) => ({ ...t, categoryId: targetId }));
+  const recs = state.recurring.filter((r) => r.template?.categoryId === id)
+    .map((r) => ({ ...r, template: { ...r.template, categoryId: targetId } }));
+  const budgetsDel = [];
+  const budgetsPut = [];
+  const own = state.budgets.find((b) => b.categoryId === id);
+  if (own) {
+    const targetHas = targetId && state.budgets.some((b) => b.categoryId === targetId);
+    if (targetId && !targetHas) budgetsPut.push({ ...own, categoryId: targetId });
+    else budgetsDel.push(own.id);
+  }
+  await db.writeAtomic({
+    categories: { del: [id] },
+    transactions: { put: txs },
+    recurring: { put: recs },
+    budgets: { put: budgetsPut, del: budgetsDel },
+  });
+  await load();
+}
+
 export async function setSetting(key, value) {
   await db.put('settings', { key, value });
   state.settings[key] = value;
