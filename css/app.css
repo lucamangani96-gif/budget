@@ -127,6 +127,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .hero { padding: 18px 16px; }
 .hero .label { font-size: 15px; color: var(--text2); }
 .hero .big { font-size: 38px; font-weight: 700; letter-spacing: -0.5px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.split { margin-top: 14px; padding-top: 12px; border-top: 0.5px solid var(--sep); }
+.hero .split .label { font-size: 13px; margin-bottom: 4px; }
+.split-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; text-align: left; border-radius: 8px; }
+.split-row:active { background: var(--fill); }
+.split-row .name { flex: 1; min-width: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
 .stat { background: var(--card2); border-radius: 10px; padding: 10px; }
 @media (prefers-color-scheme: dark) { .stat { background: #2C2C2E; } }
