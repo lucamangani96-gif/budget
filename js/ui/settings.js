@@ -8,7 +8,7 @@ import { esc, iconHtml, openSheet, actionSheet, confirmAction, toast, CHEVRON, B
 import { refresh } from './nav.js';
 import { openBalancesSheet } from './balances.js';
 
-export const APP_VERSION = '1.1.1';
+export const APP_VERSION = '1.2.0';
 let page = 'root';
 
 export function reset() { page = 'root'; }

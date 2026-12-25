@@ -41,6 +41,15 @@ export function render(view) {
     <div class="card hero">
       <div class="label">Saldo totale</div>
       <div class="big ${totalBalance() < 0 ? 'neg' : ''}">${money(totalBalance())}</div>
+      <div class="split">
+        <div class="label">Diviso per metodo di pagamento</div>
+        ${accounts.map((a) => {
+          const bal = accountBalance(a.id);
+          return `<button class="split-row" data-acc="${a.id}">${iconHtml(a)}
+            <span class="name">${esc(a.name)}</span>
+            <span class="amount ${bal < 0 ? 'neg' : ''}">${money(bal)}</span></button>`;
+        }).join('') || '<div class="muted small">Nessun conto attivo</div>'}
+      </div>
       <div class="stats">
         <div class="stat"><div class="label">Entrate</div><div class="val pos">${money(tot.income)}</div></div>
         <div class="stat"><div class="label">Uscite</div><div class="val">${money(tot.expense)}</div></div>
@@ -55,16 +64,6 @@ export function render(view) {
         <span><b>${daysSince === null ? 'Non hai ancora fatto un backup' : `Ultimo backup ${daysSince} giorni fa`}</b>
         Esporta i dati per non perderli se cambi telefono.</span>
       </button>` : ''}
-
-    <div class="section-title">Conti</div>
-    <div class="list">
-      ${accounts.map((a) => {
-        const bal = accountBalance(a.id);
-        return `<button class="row" data-acc="${a.id}">${iconHtml(a)}
-          <div class="grow"><div class="title">${esc(a.name)}</div></div>
-          <div class="amount ${bal < 0 ? 'neg' : ''}">${money(bal)}</div></button>`;
-      }).join('') || '<div class="row no-icon muted">Nessun conto attivo</div>'}
-    </div>
 
     ${budgets.length ? `
       <div class="section-title">Budget del mese <button data-go="budget">Tutti</button></div>
